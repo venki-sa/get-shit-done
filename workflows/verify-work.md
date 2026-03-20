@@ -192,6 +192,56 @@ the fetch call was never added, the API response is never stored in state, or th
 passed as props to the rendering component.
 </step>
 
+<step name="discussion_log_tests">
+**Inject positive verification tests from DISCUSSION-LOG.md (if exists):**
+
+```bash
+DISCUSSION_LOG=$(ls ${PHASE_DIR}/*-DISCUSSION-LOG.md 2>/dev/null | head -1)
+```
+
+**Skip if:** No DISCUSSION-LOG.md exists for this phase.
+
+**Purpose:** The discussion log captures the user's SELECTED options from discuss-phase — specific
+choices like "Heavy equation complexity with nested fractions" or "Card-based layout with infinite scroll".
+These selections are stronger verification signals than SUMMARY accomplishments because they represent
+what the user explicitly asked for, not what the executor claims it built.
+
+**Extraction process:**
+
+1. Parse the discussion log for selected options:
+```bash
+# Extract all selected options — lines with ✓ or **SELECTED** marker
+grep -E '✓|\*\*SELECTED\*\*' "$DISCUSSION_LOG" 2>/dev/null
+```
+
+2. For each selected option, also extract:
+   - The question/area it belongs to (the `## Area` or `### Q` header above it)
+   - The option label and description
+
+3. **Generate verification tests** from selected options:
+
+For each selected option that describes a user-observable behavior or capability:
+- name: "Discussion Choice: {area} — {option label}"
+- expected: "The implementation should reflect the selected approach: {option description}. Verify this specific choice is present in the built feature, not a simpler or different alternative."
+
+**Examples:**
+
+- Selected: "Heavy equation complexity — nested fractions in matrices, chemical formulas"
+  → Test: "Discussion Choice: Equation Complexity — Heavy"
+  → Expected: "Conversion handles nested fractions inside matrices and chemical formula notation. Verify with a test document containing these patterns — output preserves structure, not just inline math."
+
+- Selected: "Card-based layout with preview thumbnails"
+  → Test: "Discussion Choice: Layout — Card-based with previews"
+  → Expected: "Documents display as cards with visible preview thumbnails, not as a flat list or table."
+
+**What to skip:**
+- Technical implementation choices that aren't user-observable (e.g., "use Redis for caching")
+- Claude's Discretion items (Claude chose these, not the user)
+- Deferred ideas (explicitly out of scope)
+
+**Ordering:** Append discussion-derived tests AFTER data-flow tests but BEFORE cross-phase integration tests. These are higher-signal tests that verify the user's explicit intent was honored.
+</step>
+
 <step name="cross_phase_integration">
 **Check cross-phase data flow (phases 2+ only):**
 
