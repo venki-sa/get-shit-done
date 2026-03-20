@@ -675,13 +675,56 @@ Check for auto-advance trigger:
 
 **If `--auto` flag present OR `AUTO_CHAIN` is true OR `AUTO_CFG` is true:**
 
+**Auto-advance quality gates (MANDATORY before proceeding):**
+
+These gates prevent auto-advance from masking dropped decisions or coverage gaps that a human reviewer would catch.
+
+**Gate 1: Decision coverage check**
+```bash
+# Re-verify decision coverage — step 13 may have found gaps that were not blocking in manual mode
+if [ -n "${CONTEXT_PATH}" ]; then
+  UNCOVERED_DIDS=$(grep -oE 'D-[0-9]+' "${CONTEXT_PATH}" 2>/dev/null | sort -u | while read did; do
+    grep -rlq "$did" ${PHASE_DIR}/*-PLAN.md 2>/dev/null || echo "$did"
+  done)
+  if [ -n "$UNCOVERED_DIDS" ]; then
+    echo "GATE_FAIL: Uncovered decisions: $UNCOVERED_DIDS"
+  fi
+fi
+```
+
+**Gate 2: Requirements coverage check**
+```bash
+if [ -n "${PHASE_REQ_IDS}" ] && [ "${PHASE_REQ_IDS}" != "null" ] && [ "${PHASE_REQ_IDS}" != "TBD" ]; then
+  PLAN_REQS=$(grep -hE "requirements_addressed|requirements:" ${PHASE_DIR}/*-PLAN.md 2>/dev/null | tr -d '[]' | tr ',' '\n' | sed 's/^[[:space:]]*//' | sort -u)
+  for req in $(echo "$PHASE_REQ_IDS" | tr ',' '\n' | sed 's/^[[:space:]]*//'); do
+    echo "$PLAN_REQS" | grep -q "$req" || echo "GATE_FAIL: Uncovered requirement: $req"
+  done
+fi
+```
+
+**If either gate fails:**
+```
+## Auto-advance blocked — quality gate failed
+
+The following issues were detected that require human review:
+
+{list uncovered decisions and/or requirements}
+
+Auto-advance stopped. Review the gaps above and either:
+1. Re-plan to cover missing items: `/gsd:plan-phase {X}`
+2. Proceed manually: `/gsd:execute-phase {X}`
+```
+**STOP. Do not auto-advance. Present the failure and wait for the user.**
+
+**If both gates pass:**
+
 Display banner:
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  GSD ► AUTO-ADVANCING TO EXECUTE
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Plans ready. Launching execute-phase...
+Plans ready (quality gates passed). Launching execute-phase...
 ```
 
 Launch execute-phase using the Skill tool to avoid nested Task sessions (which cause runtime freezes due to deep agent nesting):

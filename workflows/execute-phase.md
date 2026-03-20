@@ -668,10 +668,62 @@ STOP. Do not proceed to auto-advance or transition.
 
 **If `--auto` flag present OR `AUTO_CHAIN` is true OR `AUTO_CFG` is true (AND verification passed with no gaps):**
 
+**Auto-advance quality gates (MANDATORY before proceeding):**
+
+These gates prevent auto-advance from silently passing a phase that has stubs or dropped decisions.
+
+**Gate 1: Stub scan**
+```bash
+# Scan all files modified by this phase's plans for stub patterns
+MODIFIED_FILES=$(grep -h "files_modified" ${PHASE_DIR}/*-PLAN.md 2>/dev/null | tr -d '[]' | tr ',' '\n' | sed 's/^[[:space:]]*//' | sort -u)
+STUB_HITS=""
+for f in $MODIFIED_FILES; do
+  if [ -f "$f" ]; then
+    HITS=$(grep -nE '=\{\[\]\}|=\{null\}|=""|// STUB|// TODO|"not available"|"coming soon"' "$f" 2>/dev/null)
+    if [ -n "$HITS" ]; then
+      STUB_HITS="${STUB_HITS}\n${f}:\n${HITS}"
+    fi
+  fi
+done
+```
+
+**Gate 2: Decision coverage in execution**
+```bash
+# Verify CONTEXT.md decisions weren't dropped during execution
+CONTEXT_PATH=$(ls ${PHASE_DIR}/*-CONTEXT.md 2>/dev/null | head -1)
+if [ -n "$CONTEXT_PATH" ]; then
+  CONTEXT_DIDS=$(grep -oE 'D-[0-9]+' "$CONTEXT_PATH" 2>/dev/null | sort -u)
+  SUMMARY_DIDS=$(grep -ohE 'D-[0-9]+' ${PHASE_DIR}/*-SUMMARY.md 2>/dev/null | sort -u)
+  PLAN_DIDS=$(grep -ohE 'D-[0-9]+' ${PHASE_DIR}/*-PLAN.md 2>/dev/null | sort -u)
+  ALL_COVERED=$(echo -e "${SUMMARY_DIDS}\n${PLAN_DIDS}" | sort -u)
+  DROPPED=$(comm -23 <(echo "$CONTEXT_DIDS") <(echo "$ALL_COVERED") 2>/dev/null)
+fi
+```
+
+**If stubs found or decisions dropped:**
+```
+## Auto-advance blocked — quality gate failed
+
+{If stubs found:}
+### Stub patterns detected in phase output
+{STUB_HITS — file:line for each match}
+
+{If decisions dropped:}
+### Decisions from CONTEXT.md not covered by any plan or summary
+{DROPPED — list of D-IDs}
+
+Auto-advance stopped. Review the issues above and either:
+1. Fix stubs/gaps manually, then: `/gsd:execute-phase {X}`
+2. Plan gap closure: `/gsd:plan-phase {X} --gaps`
+```
+**STOP. Do not auto-advance. Present the failure and wait for the user.**
+
+**If both gates pass:**
+
 ```
 ╔══════════════════════════════════════════╗
 ║  AUTO-ADVANCING → TRANSITION             ║
-║  Phase {X} verified, continuing chain    ║
+║  Phase {X} verified (gates passed)       ║
 ╚══════════════════════════════════════════╝
 ```
 
