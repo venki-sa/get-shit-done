@@ -147,6 +147,49 @@ After the cold-start test, scan SUMMARY files for references to external tools o
 - expected: "Verify {dependency} is available on this machine. Run the detection command (e.g., `which pandoc`, `ls /Applications/LibreOffice.app`). If not installed, verify the application has a fallback path that doesn't crash."
 
 This catches missing-dependency failures where code assumes external tools exist without fallbacks.
+
+**Data-flow wiring test injection:**
+
+After extracting feature tests, scan SUMMARY frontmatter for `provides` and `key-files` to generate
+data-flow tests that verify components are WIRED to real data, not just existing.
+
+```bash
+# Extract provides and key-files from SUMMARY frontmatter
+for summary in ${PHASE_DIR}/*-SUMMARY.md; do
+  grep -A5 "^provides:" "$summary" 2>/dev/null
+  grep -A5 "^key-files:" "$summary" 2>/dev/null
+done
+```
+
+For each `provides` entry that implies a data source (API endpoint, store, service), trace forward
+to the consumer by grepping for imports/fetch calls:
+
+```bash
+# Example: SUMMARY says provides: /api/documents endpoint
+# Check if any component actually fetches from it
+grep -r "fetch.*api/documents\|axios.*api/documents\|useQuery.*documents" src/ --include="*.ts" --include="*.tsx" 2>/dev/null | head -5
+```
+
+Generate data-flow tests for detected provider→consumer pairs:
+
+- name: "Data Flow: {provider} → {consumer}"
+- expected: "Trigger the flow that loads data from {provider}. Verify: (1) {consumer} shows REAL data, not empty state or placeholder text. (2) Changing data at the source is reflected in the consumer. (3) Error states show meaningful messages, not blank screens."
+
+**When to inject these tests:**
+- SUMMARY provides an API endpoint AND a UI component exists that should consume it
+- SUMMARY provides a data store/hook AND a component renders data from it
+- SUMMARY provides a service AND another component/route depends on its output
+
+**When to skip:**
+- Pure backend phases with no UI consumers yet
+- Infrastructure/config phases with no data flow
+- Phase creates the provider but consumer is in a later phase (integration tests handle this)
+
+Append data-flow tests AFTER the feature tests but BEFORE the integration tests.
+
+This catches the class of bugs where components exist but render `[]`, `null`, or "No data" because
+the fetch call was never added, the API response is never stored in state, or the state is never
+passed as props to the rendering component.
 </step>
 
 <step name="cross_phase_integration">
@@ -671,6 +714,7 @@ Default to **major** if unclear. User can correct if needed.
 
 <success_criteria>
 - [ ] UAT file created with all tests from SUMMARY.md
+- [ ] Data-flow wiring tests injected for provider→consumer pairs
 - [ ] Cross-phase integration checked (phases 2+) and broken seams injected as tests
 - [ ] Tests presented one at a time with expected behavior
 - [ ] User responses processed as pass/issue/skip
