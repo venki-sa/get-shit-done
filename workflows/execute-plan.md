@@ -334,6 +334,55 @@ Node repair will attempt RETRY, DECOMPOSE, or PRUNE autonomously. Only reaches t
 If `NODE_REPAIR` is `false` OR repair returns ESCALATE: STOP. Present: "Verification failed for Task [X]: [name]. Expected: [criteria]. Actual: [result]. Repair attempted: [summary of what was tried]." Options: Retry | Skip (mark incomplete) | Stop (investigate). If skipped → SUMMARY "Issues Encountered".
 </step>
 
+<step name="prior_plan_regression_check">
+**Run prior plans' verify commands to catch cross-plan regressions within the phase.**
+
+Skip if this is Plan 01 (no prior plans to regress).
+
+```bash
+# Find prior PLAN files in this phase (exclude current plan)
+PRIOR_PLANS=$(ls "${PHASE_DIR}"/*-PLAN.md 2>/dev/null | sort | grep -v "${PHASE}-${PLAN}-PLAN.md")
+```
+
+For each prior plan file:
+1. Extract `<verify>` blocks containing `<automated>` commands
+2. Run each automated verify command (timeout 30s per command)
+3. Track pass/fail
+
+```bash
+for plan in $PRIOR_PLANS; do
+  echo "=== Regression check: $(basename $plan) ==="
+  grep -A1 '<automated>' "$plan" | grep -v '<automated>\|--' | sed 's/<\/automated>//' | while read cmd; do
+    if [ -n "$cmd" ] && [ "$cmd" != "MISSING" ]; then
+      echo "Running: $cmd"
+      timeout 30 bash -c "$cmd" 2>&1 && echo "PASS" || echo "REGRESSED"
+    fi
+  done
+done
+```
+
+**If all pass:** Continue silently to next step.
+
+**If any regressed:**
+```
+## ⚠ Cross-Plan Regression Detected
+
+Plan ${PHASE}-${PLAN} may have broken prior work in this phase.
+
+| Prior Plan | Verify Command | Status |
+|------------|---------------|--------|
+| {plan} | {command} | REGRESSED |
+
+Options:
+1. Fix regression before continuing (recommended)
+2. Continue — document in SUMMARY.md Issues Encountered
+```
+
+In autonomous mode: attempt to fix the regression (deviation Rule 1 — Bug). If fix fails after 2 attempts, document in SUMMARY.md and continue.
+
+In interactive mode: present options to user.
+</step>
+
 <step name="record_completion_time">
 ```bash
 PLAN_END_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -484,6 +533,7 @@ All routes: `/clear` first for fresh context.
 
 - All tasks from PLAN.md completed
 - All verifications pass
+- Prior plan regression check passed (Plans 02+)
 - USER-SETUP.md generated if user_setup in frontmatter
 - SUMMARY.md created with substantive content
 - STATE.md updated (position, decisions, issues, session)
