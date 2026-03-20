@@ -149,6 +149,81 @@ After the cold-start test, scan SUMMARY files for references to external tools o
 This catches missing-dependency failures where code assumes external tools exist without fallbacks.
 </step>
 
+<step name="cross_phase_integration">
+**Check cross-phase data flow (phases 2+ only):**
+
+Skip this step if this is Phase 1 or the first phase in the milestone.
+
+```bash
+# Find prior phases' SUMMARY files
+PRIOR_SUMMARIES=$(find .planning/phases/ -name "*-SUMMARY.md" -type f 2>/dev/null | sort)
+CURRENT_PHASE_NUM="${PHASE_NUMBER%%.*}"  # Strip decimal if gap-closure phase
+```
+
+If prior phases exist, spawn the integration checker to find broken seams:
+
+```
+Task(
+  subagent_type="gsd-integration-checker",
+  description="Check cross-phase integration for Phase ${PHASE_NUMBER}",
+  prompt="
+    <files_to_read>
+    - .planning/ROADMAP.md
+    - .planning/STATE.md
+    - ${PHASE_DIR}/*-SUMMARY.md (current phase)
+    - All prior phases' SUMMARY.md files
+    </files_to_read>
+
+    <scope>
+    Focus on connections TO and FROM phase ${PHASE_NUMBER} only.
+    Do NOT audit the entire milestone — just check that this phase's
+    artifacts properly connect to prior phases' exports and vice versa.
+    </scope>
+
+    <output>
+    Return ONLY broken or missing connections as a structured list:
+
+    ## Cross-Phase Integration Findings
+
+    ### Broken Connections
+    - from: {source file/export} (Phase X)
+      to: {consumer file} (Phase Y)
+      issue: {specific problem}
+
+    ### Missing Connections
+    - expected: {what should be wired}
+      from: Phase X
+      to: Phase Y
+      reason: {why it's expected}
+
+    ### Broken E2E Flows
+    - flow: {flow name}
+      broken_at: {specific step}
+      reason: {what's missing}
+
+    If all connections are healthy, return:
+    ## Cross-Phase Integration: OK
+    No broken or missing connections found.
+    </output>
+  "
+)
+```
+
+**If broken connections or missing seams found**, inject integration tests into the test list:
+
+For each broken connection:
+- name: "Integration: {from} → {to}"
+- expected: "{from} (Phase X) should connect to {to} (Phase Y). Verify: {specific check — e.g., 'Component fetches from API and renders response data, not empty/placeholder content'}."
+
+For each broken E2E flow:
+- name: "E2E: {flow name}"
+- expected: "Complete the full {flow name} flow end-to-end. Starting from {first step}, each step should hand off to the next. Currently broken at: {broken_at} — {reason}."
+
+Append these AFTER the phase-specific tests (so phase tests run first, integration tests follow).
+
+This catches the class of bugs where each phase works in isolation but the seams between them are broken — e.g., Phase 2 builds an API that Phase 3's UI never calls, or Phase 1's auth exports are never checked in Phase 4's protected routes.
+</step>
+
 <step name="create_uat_file">
 **Create UAT file with all tests:**
 
@@ -596,6 +671,7 @@ Default to **major** if unclear. User can correct if needed.
 
 <success_criteria>
 - [ ] UAT file created with all tests from SUMMARY.md
+- [ ] Cross-phase integration checked (phases 2+) and broken seams injected as tests
 - [ ] Tests presented one at a time with expected behavior
 - [ ] User responses processed as pass/issue/skip
 - [ ] Severity inferred from description (never asked)
