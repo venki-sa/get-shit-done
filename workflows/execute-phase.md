@@ -108,6 +108,18 @@ checkpoints between tasks. The user can review, modify, or redirect work at any 
 
 3. After all plans: proceed to verification (same as normal mode).
 
+**Context pressure warning for interactive mode:**
+
+Interactive mode runs ALL plans in a single context window. After completing each plan,
+check the plan count:
+- Plans 1-2: No warning
+- Plan 3+: Display:
+  ```
+  ⚠ Context pressure: Plan {N} of {total} in single context.
+  Quality may degrade. Consider: /clear then /gsd:execute-phase {phase}
+  to resume with fresh context (completed plans are auto-skipped).
+  ```
+
 **Benefits of interactive mode:**
 - No subagent overhead — dramatically lower token usage
 - User catches mistakes early — saves costly verification cycles
