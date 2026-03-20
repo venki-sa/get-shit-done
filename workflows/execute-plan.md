@@ -131,6 +131,33 @@ node "/Users/venki/.claude/get-shit-done/bin/gsd-tools.cjs" phases list --type s
 If previous SUMMARY has unresolved "Issues Encountered" or "Next Phase Readiness" blockers: AskUserQuestion(header="Previous Issues", options: "Proceed anyway" | "Address first" | "Review previous").
 </step>
 
+<step name="resolve_prior_stubs">
+**Scan for STUB comments from prior plans that THIS plan should resolve.**
+
+Skip if this is Plan 01.
+
+```bash
+# Find stubs referencing this plan number
+PLAN_NUM=$(printf '%02d' ${PLAN})
+grep -rn "// STUB(plan-${PLAN_NUM})\|// STUB(${PHASE}-${PLAN_NUM})" src/ packages/ --include="*.ts" --include="*.tsx" --include="*.js" --include="*.jsx" 2>/dev/null | grep -v node_modules
+```
+
+Also scan for generic stubs from prior plans:
+
+```bash
+grep -rn "// STUB\|// TODO(plan-" src/ packages/ --include="*.ts" --include="*.tsx" --include="*.js" --include="*.jsx" 2>/dev/null | grep -v node_modules | head -20
+```
+
+**If stubs targeting this plan are found:**
+- Record each stub location (file:line) and the reason text
+- These become implicit additional requirements for this plan
+- When a task modifies a file with a targeted stub, resolve the stub
+- Track resolved stubs in SUMMARY.md under `## Resolved Stubs`
+
+**If generic stubs found (not targeting this plan):**
+- Log for awareness, do NOT resolve unless the file is already being modified and the data is now available
+</step>
+
 <step name="execute">
 Deviations are normal — handle via rules below.
 
