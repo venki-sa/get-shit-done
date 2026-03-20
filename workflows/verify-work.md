@@ -202,7 +202,7 @@ DISCUSSION_LOG=$(ls ${PHASE_DIR}/*-DISCUSSION-LOG.md 2>/dev/null | head -1)
 **Skip if:** No DISCUSSION-LOG.md exists for this phase.
 
 **Purpose:** The discussion log captures the user's SELECTED options from discuss-phase — specific
-choices like "Heavy equation complexity with nested fractions" or "Card-based layout with infinite scroll".
+choices like "Dark mode with system preference detection" or "Card-based layout with infinite scroll".
 These selections are stronger verification signals than SUMMARY accomplishments because they represent
 what the user explicitly asked for, not what the executor claims it built.
 
@@ -226,13 +226,13 @@ For each selected option that describes a user-observable behavior or capability
 
 **Examples:**
 
-- Selected: "Heavy equation complexity — nested fractions in matrices, chemical formulas"
-  → Test: "Discussion Choice: Equation Complexity — Heavy"
-  → Expected: "Conversion handles nested fractions inside matrices and chemical formula notation. Verify with a test document containing these patterns — output preserves structure, not just inline math."
+- Selected: "Dark mode with system preference detection"
+  → Test: "Discussion Choice: Theme — Dark mode with system detection"
+  → Expected: "App respects OS dark/light preference on first load. Toggling OS setting switches theme without reload. Not just a manual toggle."
 
 - Selected: "Card-based layout with preview thumbnails"
   → Test: "Discussion Choice: Layout — Card-based with previews"
-  → Expected: "Documents display as cards with visible preview thumbnails, not as a flat list or table."
+  → Expected: "Items display as cards with visible preview thumbnails, not as a flat list or table."
 
 **What to skip:**
 - Technical implementation choices that aren't user-observable (e.g., "use Redis for caching")
