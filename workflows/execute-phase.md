@@ -240,16 +240,52 @@ Execute each wave in sequence. Within a wave: parallel if `PARALLELIZATION=true`
 
 3. **Wait for all agents in wave to complete.**
 
-4. **Report completion — spot-check claims first:**
+4. **Report completion — independent verification:**
 
+   **4a. Structural spot-checks (existing):**
    For each SUMMARY.md:
    - Verify first 2 files from `key-files.created` exist on disk
    - Check `git log --oneline --all --grep="{phase}-{plan}"` returns ≥1 commit
    - Check for `## Self-Check: FAILED` marker
 
-   If ANY spot-check fails: report which plan failed, route to failure handler — ask "Retry plan?" or "Continue with remaining waves?"
+   **4b. Acceptance criteria verification (independent of executor):**
+   For each completed plan, extract and run `<verify><automated>` commands from the PLAN.md:
 
-   If pass:
+   ```bash
+   # Extract automated verify commands from plan
+   PLAN_FILE="${phase_dir}/${plan}-PLAN.md"
+   grep -A1 '<automated>' "$PLAN_FILE" 2>/dev/null | \
+     grep -v '<automated>\|--' | sed 's/<\/automated>//' | \
+     while read cmd; do
+       if [ -n "$cmd" ] && [ "$cmd" != "MISSING" ]; then
+         echo "Verifying: $cmd"
+         timeout 60 bash -c "$cmd" 2>&1 && echo "✓ PASS" || echo "✗ FAIL: $cmd"
+       fi
+     done
+   ```
+
+   **If any verify command fails:**
+   ```
+   ## ⚠ Independent Verification Failed
+
+   Plan ${plan} executor reported success, but acceptance criteria check failed:
+
+   | Task | Verify Command | Status |
+   |------|---------------|--------|
+   | {task} | {command} | FAILED |
+
+   Options:
+   1. Re-run plan (executor may have missed something)
+   2. Investigate manually
+   3. Continue (may compound in later waves)
+   ```
+
+   This is an INDEPENDENT check — the orchestrator re-runs verify commands
+   rather than trusting the executor's self-report. Catches cases where the
+   executor marked tasks complete but the actual verification was skipped or
+   produced a false positive.
+
+   If ALL spot-checks AND acceptance criteria pass:
    ```
    ---
    ## Wave {N} Complete
